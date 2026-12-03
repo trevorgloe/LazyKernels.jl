@@ -4,6 +4,7 @@ using LinearAlgebra
 
 include("KernelOperator.jl")
 include("ExecutionPlan.jl")
+include("Preconditioners.jl")
 using KernelAbstractions
 
 struct LazyKernelMatrix{T,Ke,P<:AbstractExecutionPlan} <: AbstractMatrix{T}
@@ -38,4 +39,5 @@ end
 export LazyKernelMatrix
 export apply!
 export KernelOperator, DirectExecutionPlan, BlockedExecutionPlan
+export JacobiPrecond
 end
