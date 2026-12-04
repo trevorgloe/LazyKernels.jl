@@ -37,3 +37,37 @@ using LinearAlgebra
         @test_throws ArgumentError mul!(y, K, vbad)
         @test_throws ArgumentError mul!(ybad, K, v)
 end
+
+@testset "Jacobi preconditioner tests" begin
+        n = 20
+        X = randn(Float32, n, 2)
+        Y = Float32.(X + 1e-3 * randn(Float32, n, 2)) # use a slightly modified Y so that the diagonal elements are not too close to 0
+        function DotProd(θ, X, Y, I, J)
+                val = 0.0
+                for i in 1:size(X, 2)
+                        val += X[I, i] * Y[J, i]
+                end
+                return θ[1] * val
+        end
+        θ = (1.0f0)
+        Ker = KernelOperator(DotProd, θ)
+        back = CPU()
+        plan = DirectExecutionPlan(back, 64)
+        K = LazyKernelMatrix(X, Y, Ker, plan)
+        J = GetJacobiPrecond(K)
+        # test creation is correct
+        @test size(J, 1) == size(K, 1)
+        @test size(J, 2) == size(K, 2)
+        @test isa(J.Plan, JacobiExecutionPlan)
+        v = randn(Float32, n)
+        y = zeros(Float32, n)
+        testD = zeros(n)
+        for i in 1:n
+                testD[i] = DotProd(θ, X, Y, i, i)
+        end
+        testy = v .* inv.(testD)
+        y = J * v
+
+        # test correctness
+        @test maximum(abs.(y - testy)) < 1e-3
+end
