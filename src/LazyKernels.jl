@@ -1,22 +1,27 @@
 module LazyKernels
 using KernelAbstractions
 using LinearAlgebra
+using KernelAbstractions
 
 include("KernelOperator.jl")
 include("ExecutionPlan.jl")
-include("Preconditioners.jl")
-using KernelAbstractions
 
-struct LazyKernelMatrix{T,Ke,P<:AbstractExecutionPlan} <: AbstractMatrix{T}
+# use simple encompassing abstract type to handle kernel matrices and approximate inverses (for preconditioning)
+abstract type AbstractLazyKernel{T} <: AbstractMatrix{T} end
+
+include("Preconditioners.jl")
+
+struct LazyKernelMatrix{T,Ke,P<:AbstractExecutionPlan} <: AbstractLazyKernel{T}
     X::AbstractArray{T} # X points
     Y::AbstractArray{T} # Y points
     Ker::Ke
     Plan::P
 end
 
-Base.size(K::LazyKernelMatrix) = (size(K.X, 1), size(K.Y, 1))
+Base.size(K::AbstractLazyKernel) = (size(K.X, 1), size(K.Y, 1))
 
-function LinearAlgebra.mul!(y::AbstractVector, K::LazyKernelMatrix, v::AbstractVector)
+# this mul! function essentially just routes the multiplication execution to the execution plan stored inside the LazyKernelMatrix object
+function LinearAlgebra.mul!(y::AbstractVector, K::AbstractLazyKernel, v::AbstractVector)
     # check dimensions
     if (size(K, 2) != length(v)) || (size(K, 1) != length(y))
         throw(ArgumentError("Matrix-vector size missmatch. LazyKernelMatrix is $(size(K,1)) x $(size(K,2)), input vector is length $(length(v)), output vector is length $(length(y))"))
@@ -36,8 +41,17 @@ function LinearAlgebra.mul!(y::AbstractVector, K::LazyKernelMatrix, v::AbstractV
     return y
 end
 
+
+# create a Jacobi preconditioner object from a standard LazyKernel object
+function GetJacobiPrecond(K::LazyKernelMatrix)
+    # create a Jacobi execution plan with the same backend and work size
+    jplan = JacobiExecutionPlan(K.Plan.backend, K.Plan.workgroup_n)
+    J = JacobiPrecond(K.Ker, K.X, K.Y, jplan)
+    return J
+end
+
 export LazyKernelMatrix
 export apply!
 export KernelOperator, DirectExecutionPlan, BlockedExecutionPlan
-export JacobiPrecond
+export JacobiPrecond, JacobiExecutionPlan, GetJacobiPrecond
 end
