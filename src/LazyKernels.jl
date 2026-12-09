@@ -28,8 +28,15 @@ function LinearAlgebra.mul!(y::AbstractVector, K::AbstractLazyKernel, v::Abstrac
     end
 
     # check for backend mismatch
-    if (get_backend(K.X) != K.Plan.backend) || (get_backend(K.Y) != K.Plan.backend)
-        throw(ArgumentError("Backends do not match. X is on $(get_backend(K.X)), Y is on $(get_backend(K.Y)), and the LazyKernelMatrix object has backend specified as $(K.Plan.backend)"))
+    if isa(K, SymmetricLazyKernelMatrix)
+        # don't need to check X and Y, because there is no Y
+        if get_backend(K.X) != K.Plan.backend
+            throw(ArgumentError("Backends do not match. X is on $(get_backend(K.X)) and the LazyKernelMatrix object has backend specified as $(K.Plan.backend)"))
+        end
+    else
+        if (get_backend(K.X) != K.Plan.backend) || (get_backend(K.Y) != K.Plan.backend)
+            throw(ArgumentError("Backends do not match. X is on $(get_backend(K.X)), Y is on $(get_backend(K.Y)), and the LazyKernelMatrix object has backend specified as $(K.Plan.backend)"))
+        end
     end
     if (get_backend(v) != K.Plan.backend)
         throw(ArgumentError("input vector is not on the same device as is specified by LazyKernelMatrix"))
@@ -37,7 +44,13 @@ function LinearAlgebra.mul!(y::AbstractVector, K::AbstractLazyKernel, v::Abstrac
     if (get_backend(y) != K.Plan.backend)
         throw(ArgumentError("output vector is not on the same device as is specified by LazyKernelMatrix"))
     end
-    apply!(K.Plan, K.Ker, K.X, K.Y, y, v)
+
+    if isa(K, SymmetricLazyKernelMatrix)
+        # to reuse the same apply call, call it with X in both arguments
+        apply!(K.Plan, K.Ker, K.X, K.X, y, v)
+    else
+        apply!(K.Plan, K.Ker, K.X, K.Y, y, v)
+    end
     return y
 end
 
@@ -50,8 +63,19 @@ function GetJacobiPrecond(K::LazyKernelMatrix)
     return J
 end
 
+# Symmetric variant (so the left and right vectors come from the same source)
+struct SymmetricLazyKernelMatrix{T,Ke,P<:AbstractExecutionPlan} <: AbstractLazyKernel{T}
+    X::AbstractArray{T} # X points
+    Ker::Ke
+    Plan::P
+end
+
+# overload the size function so that it just returns X's size
+Base.size(K::SymmetricLazyKernelMatrix) = (size(K.X, 1), size(K.X, 1))
+
 export LazyKernelMatrix
 export apply!
 export KernelOperator, DirectExecutionPlan, BlockedExecutionPlan
 export JacobiPrecond, JacobiExecutionPlan, GetJacobiPrecond
+export SymmetricLazyKernelMatrix
 end
