@@ -6,10 +6,12 @@ A julia package to easily implement lazily evaluated, non-allocating kernel matr
 
 ## TO DO
 - [x] Overload regular linear algebra `mul!` and test with Krylov.jl
-- [ ] Add symmetric variant so only one set of points is stored
+- [x] Add symmetric variant so only one set of points is stored
 - [ ] Test with KernelFunctions.jl to see if we can get compatability
 - [x] Add batched matrix multiply and move low level kernels to ExecutionPlan.jl
 - [x] Add tests
+- [ ] Add Lazy views so we can do indexing like $K[1:4,1:4]$
+- [ ] Add display operator so it stops erroring in the terminal
 
 ## TO DO (further down the road)
 - [ ] Sparse approximation methods
