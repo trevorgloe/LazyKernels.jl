@@ -73,9 +73,57 @@ end
 # overload the size function so that it just returns X's size
 Base.size(K::SymmetricLazyKernelMatrix) = (size(K.X, 1), size(K.X, 1))
 
+
+## Views - implemented as a submatrix object, that points to the original data
+struct LazySubKerMatrix{T,Ke,P<:AbstractExecutionPlan} <: AbstractLazyKernel{T}
+    X::AbstractArray{T} # X points (should alias to the original kernel)
+    Y::AbstractArray{T} # Y points (should alias to the original kernel)
+    Ker::Ke # should point to the same original kernel operator
+    Plan::P
+    I::AbstractVector{Int} # row indices
+    J::AbstractVector{Int} # col indices
+end
+
+# overload the size function so that it is based off the sub-indices
+Base.size(K::LazySubKerMatrix) = (length(K.I), length(K.J))
+
+# overload the multiplication function for sub matrix with views
+function LinearAlgebra.mul!(y::AbstractVector, K::LazySubKerMatrix, v::AbstractVector)
+    # check dimensions
+    if (size(K, 2) != length(v)) || (size(K, 1) != length(y)) # this size operator should work correctly for the view
+        throw(ArgumentError("Matrix-vector size missmatch. LazyKernelMatrix is $(size(K,1)) x $(size(K,2)), input vector is length $(length(v)), output vector is length $(length(y))"))
+    end
+
+    # check for backend mismatch
+    if isa(K, SymmetricLazyKernelMatrix)
+        # don't need to check X and Y, because there is no Y
+        if get_backend(K.X) != K.Plan.backend
+            throw(ArgumentError("Backends do not match. X is on $(get_backend(K.X)) and the LazyKernelMatrix object has backend specified as $(K.Plan.backend)"))
+        end
+    else
+        if (get_backend(K.X) != K.Plan.backend) || (get_backend(K.Y) != K.Plan.backend)
+            throw(ArgumentError("Backends do not match. X is on $(get_backend(K.X)), Y is on $(get_backend(K.Y)), and the LazyKernelMatrix object has backend specified as $(K.Plan.backend)"))
+        end
+    end
+    if (get_backend(v) != K.Plan.backend)
+        throw(ArgumentError("input vector is not on the same device as is specified by LazyKernelMatrix"))
+    end
+    if (get_backend(y) != K.Plan.backend)
+        throw(ArgumentError("output vector is not on the same device as is specified by LazyKernelMatrix"))
+    end
+
+    apply!(K.Plan, K.Ker, view(K.X, K.I, :), view(K.Y, K.J, :), y, v) # send views to apply function
+    return y
+end
+
+function Base.view(K::LazyKernelMatrix, I::AbstractVector{Int}, J::AbstractVector{Int})
+    return LazySubKerMatrix(K.X, K.Y, K.Ker, K.Plan, I, J)
+end
+
 export LazyKernelMatrix
 export apply!
 export KernelOperator, DirectExecutionPlan, BlockedExecutionPlan
 export JacobiPrecond, JacobiExecutionPlan, GetJacobiPrecond
 export SymmetricLazyKernelMatrix
+export LazySubKerMatrix
 end
