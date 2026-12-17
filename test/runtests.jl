@@ -176,4 +176,33 @@ using LinearAlgebra
                 @test_throws ArgumentError mul!(y, Ks, vbad)
                 @test_throws ArgumentError mul!(ybad, Ks, v)
         end
+
+        @testset "Matrix constructor to allocate" begin
+                back = CPU()
+                plan = DirectExecutionPlan(back, 64)
+                K = LazyKernelMatrix(X, Y, Ker, plan)
+
+                # construct matrix, test is matches
+                M1 = Matrix(K)
+                @test size(M1, 1) == size(K, 1)
+                @test size(M1, 2) == size(K, 2)
+                @test eltype(M1) == eltype(K.X)
+                v = randn(Float32, n)
+                @test norm(K * v - M1 * v, Inf) < 1e-3
+                M2 = Array(K)
+                @test size(M2, 1) == size(K, 1)
+                @test size(M2, 2) == size(K, 2)
+                @test eltype(M2) == eltype(K.Y)
+                v = randn(Float32, n)
+                @test norm(K * v - M2 * v, Inf) < 1e-3
+
+                # test symmetric variant
+                Ks = SymmetricLazyKernelMatrix(X, Ker, plan)
+                Ms = Matrix(Ks)
+                @test issymmetric(Ms)
+                @test size(Ms, 1) == size(Ks, 1)
+                @test eltype(Ms) == eltype(Ks.X)
+                v = randn(Float32, n)
+                @test norm(Ks * v - Ms * v, Inf) < 1e-3
+        end
 end
