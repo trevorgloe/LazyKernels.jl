@@ -73,6 +73,45 @@ end
 # overload the size function so that it just returns X's size
 Base.size(K::SymmetricLazyKernelMatrix) = (size(K.X, 1), size(K.X, 1))
 
+# Function to create/allocate a dense matrix from LazyKernelMatrix 
+# WARNING: Expansive for very large kernel matrices
+function Base.Matrix(K::AbstractLazyKernel)
+    out = Matrix{eltype(K.X)}(undef, size(K, 1), size(K, 2))
+    if typeof(K.Plan.backend) == CPU
+        # no need to allocate X and Y, everything can just happen on the CPU
+        for i in 1:size(K, 1), j in 1:size(K, 2)
+            out[i, j] = K.Ker(K.X, K.Y, i, j)
+        end
+    else
+        # need to allocate X and Y
+        X = Array(K.X)
+        Y = Array(K.Y)
+        for i in 1:size(K, 1), j in 1:size(K, 2)
+            out[i, j] = K.Ker(X, Y, i, j)
+        end
+    end
+    return out
+end
+# symmetric variant
+function Base.Matrix(K::SymmetricLazyKernelMatrix)
+    out = Matrix{eltype(K.X)}(undef, size(K, 1), size(K, 2))
+    if typeof(K.Plan.backend) == CPU
+        # no need to allocate X and Y, everything can just happen on the CPU
+        for i in 1:size(K, 1), j in 1:size(K, 2)
+            out[i, j] = K.Ker(K.X, K.X, i, j)
+        end
+    else
+        # need to allocate X and Y
+        X = Array(K.X)
+        for i in 1:size(K, 1), j in 1:size(K, 2)
+            out[i, j] = K.Ker(X, X, i, j)
+        end
+    end
+    return Symmetric(out) # add symmetric wrapper to output matrix
+end
+
+Base.Array(K::AbstractLazyKernel) = Array(Matrix(K)) # overload array constructor
+
 export LazyKernelMatrix
 export apply!
 export KernelOperator, DirectExecutionPlan, BlockedExecutionPlan
